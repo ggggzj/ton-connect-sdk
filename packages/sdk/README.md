@@ -129,7 +129,10 @@ const walletsList = await TonConnect.getWallets();
 ```
 
 ### WalletInfo utils and type guards
-Following type guards might be helpful for WalletInfos manipulations:
+
+A wallet can support both a remote bridge and injection. If your picker prefers the bridge already
+available on the page, check for injection first. Otherwise a wallet that passes both checks will
+take the remote path.
 
 ```ts
 import {
@@ -137,36 +140,39 @@ import {
     isWalletInfoInjectable,
     isWalletInfoCurrentlyInjected,
     isWalletInfoRemote,
-    WalletInfo
+    type WalletConnectionSource,
+    type WalletInfo
 } from '@tonconnect/sdk';
 
-/* Use for filtration */
-const remoteConnectionWalletInfos = walletInfoList.filter(isWalletInfoRemote);
+const walletsList = await connector.getWallets();
+const remoteConnectionWalletInfos = walletsList.filter(isWalletInfoRemote);
+const injectableConnectionWalletInfos = walletsList.filter(isWalletInfoInjectable);
+const currentlyInjectedWalletInfos = walletsList.filter(isWalletInfoCurrentlyInjected);
+const embeddedWalletInfo = walletsList.find(isWalletInfoCurrentlyEmbedded);
+```
 
-// all wallets that supports injecteble connection (EVEN THOSE THAT ARE NOT INJECTED TO THE CURRENT PAGE) 
-const injectableConnectionWalletInfos = walletInfoList.filter(isWalletInfoInjectable);
+For a custom picker, try the same dApp in a regular browser, a browser with a wallet extension, and
+a wallet's own browser. [Chain.Love](https://ton.chain.love/toolbox/wallets) lists TON wallets by
+supported platform to help plan these tests. Use the SDK checks below to determine which connection
+is available on the current page.
 
-// wallets that are injected to the current webpage 
-const currentlyInjectedWalletInfos = walletInfoList.filter(isWalletInfoCurrentlyInjected);
-const embeddedWalletInfo = walletInfoList.find(isWalletInfoCurrentlyEmbedded);
+```ts
+function connectionSource(walletInfo: WalletInfo): WalletConnectionSource | undefined {
+    if (isWalletInfoCurrentlyInjected(walletInfo)) {
+        return { jsBridgeKey: walletInfo.jsBridgeKey };
+    }
 
-    
-/* or use as type guard */
-if (isWalletInfoRemote(walletInfo)) {
-    connector.connect({
-        universalLink: walletInfo.universalLink,
-        bridgeUrl: walletInfo.bridgeUrl
-    });
-    return;
-}
+    if (isWalletInfoRemote(walletInfo)) {
+        return { universalLink: walletInfo.universalLink, bridgeUrl: walletInfo.bridgeUrl };
+    }
 
-if (isWalletInfoCurrentlyInjected(walletInfo)) {
-    connector.connect({
-        jsBridgeKey: walletInfo.jsBridgeKey
-    });
-    return;
+    return undefined;
 }
 ```
+
+A wallet with a `jsBridgeKey` can pass `isWalletInfoInjectable` even when its extension is absent.
+If `connectionSource` returns `undefined`, offer another wallet. A remote source still needs the
+link or QR code flow below.
 
 ## Initialize a wallet connection when user clicks to 'connect' button in your app
 ### Initialize a remote wallet connection via universal link 
